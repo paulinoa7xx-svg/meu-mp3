@@ -59,6 +59,14 @@ video{width:100%;max-height:45vh;background:#000}
 #seek{width:100%;height:32px}
 .times{display:flex;justify-content:space-between;font-size:13px;opacity:.7}
 #upl{text-align:left}
+#list.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
+.grid li{position:relative;flex-direction:column;margin:0;min-width:0}
+.grid li:not(:has(.thumb)){grid-column:1/-1}
+.grid .thumb{width:100%;height:auto;aspect-ratio:1;font-size:48px}
+.grid li .name{flex:none;width:100%;text-align:center;white-space:normal;overflow-wrap:anywhere}
+.grid .handle,.grid .num{display:none}
+.grid input[type=checkbox]{position:absolute;top:14px;left:14px}
+.grid li .del{position:absolute;top:10px;right:10px;min-width:44px;background:#000b}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -83,6 +91,10 @@ video{width:100%;max-height:45vh;background:#000}
   <button id="saveList">Salvar playlist</button>
 </div>
 <div class="row" id="head"></div>
+<div class="row" id="view" role="group" aria-label="Modo de exibição">
+  <button data-view="list">☰ Lista</button>
+  <button data-view="grid">▦ Miniaturas</button>
+</div>
 <ul id="list"></ul>
 <section id="eq" hidden>
   <div class="row">
@@ -205,7 +217,7 @@ function row(label,onPlay,set,key,onDelete){
   }
   const b=el('button',{className:'name',textContent:label});
   b.onclick=onPlay;
-  const x=el('button',{textContent:'✕',ariaLabel:'Apagar '+label});
+  const x=el('button',{className:'del',textContent:'✕',ariaLabel:'Apagar '+label});
   x.onclick=async()=>{ // two taps: confirm() is blocked in the artifact frame
     if(x.textContent==='✕'){x.textContent='Apagar?';setTimeout(()=>x.textContent='✕',3000);return}
     await onDelete();await load();
@@ -316,7 +328,15 @@ function renderQueue(out){
     out.push(track(li,queue,i,commit));
   });
 }
-let shown;
+let shown, view='list';
+try{view=localStorage.getItem('view')||view}catch{}
+document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{
+  view=b.dataset.view;
+  try{localStorage.setItem('view',view)}catch{}
+  render();
+});
+// row with the first cover found among its songs
+const cover=(li,own)=>(li.querySelector('.name').before(thumb(own.find(s=>s.cover))),li);
 function renderNow(){
   const cur=audio.getAttribute('src')?queue[pos]:null;
   const next=cur&&(queue[pos+1]??($('repeat').ariaPressed==='true'?queue[0]:null));
@@ -335,13 +355,17 @@ function render(){
   $('list').hidden=tab==='eq';
   $('actions').hidden=!(tab==='songs'||tab==='folders'&&!open);
   $('head').replaceChildren();
+  const browsing=tab==='folders'||tab==='lists';
+  $('view').hidden=!browsing;
+  $('list').className=browsing&&view==='grid'?'grid':'';
+  document.querySelectorAll('[data-view]').forEach(b=>b.ariaPressed=b.dataset.view===view);
   const out=[];
   if(open&&tab==='folders'&&open.folder!==undefined) return renderFolder(out), $('list').replaceChildren(...out);
   if(open&&tab==='lists'&&open.list!==undefined) return renderList(out), $('list').replaceChildren(...out);
   if(tab==='folders') for(const f of new Set(songs.map(s=>s.folder))){
     const own=songs.filter(s=>s.folder===f);
-    out.push(row(`📁 ${f} (${own.length})`,()=>{open={folder:f};render()},picked.folders,f,
-      ()=>{picked.folders.delete(f);return removeSongs(own.map(s=>s.id))}));
+    out.push(cover(row(`${f} (${own.length})`,()=>{open={folder:f};render()},picked.folders,f,
+      ()=>{picked.folders.delete(f);return removeSongs(own.map(s=>s.id))}),own));
   }
   if(tab==='songs') songs.forEach((s,i)=>{
     const li=row(s.name,()=>start(songs,i),picked.songs,s.id,()=>removeSongs([s.id]));
@@ -351,9 +375,9 @@ function render(){
   });
   if(tab==='lists') for(const l of lists){
     const own=l.ids.map(i=>songs.find(s=>s.id===i)).filter(Boolean);
-    out.push(row(`🎵 ${l.name} (${own.length})`,()=>{open={list:l.name};render()},null,null,async()=>{
+    out.push(cover(row(`${l.name} (${own.length})`,()=>{open={list:l.name};render()},null,null,async()=>{
       if(db) await write('lists',s=>s.delete(l.name)); else lists=lists.filter(a=>a!==l);
-    }));
+    }),own));
   }
   $('list').replaceChildren(...(out.length?out:[el('li',{textContent:'Vazio. Importe arquivos acima.'})]));
 }
