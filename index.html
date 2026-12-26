@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<title>Meu MP3</title>
+<meta name="claude:search" content="Leitor de músicas e vídeos pessoal. Importa arquivos de áudio e vídeo, organiza por pastas, mistura pastas, cria playlists e tem equalizador. Funciona como um player de MP3 no celular.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+:root{color-scheme:dark;--bg:#101014;--card:#1c1c24;--ac:#8b7bff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:#eee;font:16px system-ui;padding:env(safe-area-inset-top) 12px calc(190px + env(safe-area-inset-bottom))}
+button,.btn{background:var(--card);color:#eee;border:0;border-radius:10px;padding:10px 14px;font:inherit;min-height:44px;cursor:pointer}
+button[aria-pressed=true],.primary{background:var(--ac);color:#000}
+input[type=text],select{background:var(--card);color:#eee;border:1px solid #444;border-radius:10px;padding:10px;font:inherit;min-width:0}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0;align-items:center}
+ul{list-style:none;padding:0;margin:0}
+li{display:flex;gap:10px;align-items:center;background:var(--card);border-radius:10px;margin:6px 0;padding:4px 8px}
+li .name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:none;text-align:left;padding:10px 0}
+li.on .name{color:var(--ac)}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--ac)}
+input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+footer{position:fixed;left:0;right:0;bottom:0;background:#181820;padding:8px 12px calc(8px + env(safe-area-inset-bottom));text-align:center}
+footer .row{justify-content:center;margin:4px 0}
+#seek{width:100%;accent-color:var(--ac)}
+#now{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+video{width:100%;max-height:45vh;background:#000;border-radius:10px}
+#eq label{display:flex;gap:10px;align-items:center;margin:8px 0}
+#eq label span{width:64px}
+#eq input[type=range]{flex:1;accent-color:var(--ac)}
+[hidden]{display:none!important}
+/* look */
+body{background:radial-gradient(120% 60% at 50% 0,#2b1d5e 0,var(--bg) 60%) fixed;font:16px -apple-system,system-ui}
+h2{font-size:30px;margin:18px 0 12px;background:linear-gradient(90deg,#b6a8ff,#ff8fc7);-webkit-background-clip:text;color:transparent}
+button,.btn{border-radius:999px;transition:transform .1s}
+button:active,.btn:active{transform:scale(.95)}
+.primary,button[aria-pressed=true]{background:linear-gradient(135deg,#9d8bff,#ff7eb6);color:#120a22;font-weight:600}
+nav.row{flex-wrap:nowrap;background:#ffffff0d;border-radius:999px;padding:4px;gap:2px}
+nav button{flex:1;padding:8px 2px;font-size:13px;background:none;min-width:0}
+li{border-radius:16px;background:#ffffff10;padding:6px 10px}
+li button{background:none}
+input[type=text],select{border-radius:999px;background:#ffffff10;border-color:#ffffff22}
+footer{left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));padding:12px 16px;border-radius:24px;background:#1d1a2cee;backdrop-filter:blur(20px);box-shadow:0 8px 30px #0008}
+footer button{background:none;font-size:20px;min-width:48px}
+footer #play{width:60px;height:60px;font-size:24px}
+#now{font-weight:600}
+</style>
+</head>
+<body>
+<h2>Meu MP3</h2>
+<div class="row">
+  <label class="btn primary">+ Pasta<input type="file" id="dir" webkitdirectory multiple></label>
+  <label class="btn">+ Arquivos<input type="file" id="files" multiple accept="audio/*,video/*,.mp3,.wav,.m4a,.aac,.flac,.ogg,.opus,.aif,.aiff,.caf,.mp4,.m4v,.mov,.webm,.mkv,.avi"></label>
+  <input type="text" id="folderName" placeholder="Pasta dos arquivos" aria-label="Nome da pasta para os arquivos">
+</div>
+<p id="msg" role="status"></p>
+<video id="audio" controls playsinline x-webkit-airplay="allow" hidden></video>
+<nav class="row">
+  <button data-tab="folders" aria-pressed="true">Pastas</button>
+  <button data-tab="songs" aria-pressed="false">Músicas</button>
+  <button data-tab="lists" aria-pressed="false">Playlists</button>
+  <button data-tab="eq" aria-pressed="false">Equalizador</button>
+</nav>
+<div class="row" id="actions">
+  <button class="primary" id="playSel">▶ Tocar marcadas</button>
+  <input type="text" id="listName" placeholder="Nome da playlist" aria-label="Nome da playlist">
+  <button id="saveList">Salvar playlist</button>
+</div>
+<ul id="list"></ul>
+<section id="eq" hidden>
+  <div class="row">
+    <button id="eqOn" aria-pressed="false">Ligar equalizador</button>
+    <select id="preset" aria-label="Predefinição"></select>
+  </div>
+  <p>No iPhone, o equalizador ligado pode pausar o som com a tela bloqueada.</p>
+  <div id="bands"></div>
+</section>
+<footer>
+  <div id="now">Nada tocando</div>
+  <input type="range" id="seek" value="0" max="100" step="0.1" aria-label="Posição">
+  <div class="row">
+    <button id="shuffle" aria-pressed="false" aria-label="Aleatório">🔀</button>
+    <button id="prev" aria-label="Anterior">⏮</button>
+    <button id="play" class="primary" aria-label="Tocar ou pausar">▶</button>
+    <button id="next" aria-label="Próxima">⏭</button>
+    <button id="repeat" aria-pressed="false" aria-label="Repetir fila">🔁</button>
+  </div>
+</footer>
+<script>
+const $=id=>document.getElementById(id), audio=$('audio');
+let db, songs=[], lists=[], tab='folders', queue=[], pos=0, url;
+const picked={folders:new Set(), songs:new Set()};
+const say=t=>$('msg').textContent=t;
+
+const req=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+const store=(name,mode='readonly')=>db.transaction(name,mode).objectStore(name);
+async function write(name,fn){
+  const t=db.transaction(name,'readwrite');
+  fn(t.objectStore(name));
+  await new Promise((ok,no)=>{t.oncomplete=ok;t.onabort=()=>no(t.error)});
+}
+async function load(){
+  songs=db?await req(store('songs').getAll()):songs;
+  lists=db?await req(store('lists').getAll()):lists;
+  songs.sort((a,b)=>a.folder.localeCompare(b.folder)||a.name.localeCompare(b.name,undefined,{numeric:true}));
+  render();
+}
+
+const isAudio=f=>/^(audio|video)\//.test(f.type)||/\.(mp3|wav|m4a|aac|flac|ogg|opus|aiff?|caf|mp4|m4v|mov|webm|mkv|avi)$/i.test(f.name);
+async function add(input){
+  const found=[...input.files].filter(isAudio).map(f=>{
+    const folder=(f.webkitRelativePath||'').split('/').slice(0,-1).join('/')||$('folderName').value.trim()||'Geral';
+    return {id:folder+'/'+f.name, name:f.name.replace(/\.[^.]+$/,''), folder, file:f};
+  });
+  input.value='';
+  if(!found.length)return say('Nenhum áudio ou vídeo encontrado.');
+  say('Importando…');
+  try{
+    if(db) await write('songs',s=>found.forEach(x=>s.put(x)));
+    else songs=[...songs.filter(a=>!found.some(b=>b.id===a.id)),...found];
+    await load();
+    say(found.length+' arquivo(s) importado(s).');
+  }catch(e){say('Falha ao salvar: espaço insuficiente?');}
+}
+$('dir').onchange=$('files').onchange=e=>add(e.target);
+
+function el(tag,props){return Object.assign(document.createElement(tag),props)}
+function row(label,onPlay,set,key,onDelete){
+  const li=el('li',{});
+  if(set){
+    const c=el('input',{type:'checkbox',checked:set.has(key),ariaLabel:'Marcar '+label});
+    c.onchange=()=>c.checked?set.add(key):set.delete(key);
+    li.append(c);
+  }
+  const b=el('button',{className:'name',textContent:label});
+  b.onclick=onPlay;
+  const x=el('button',{textContent:'✕',ariaLabel:'Apagar '+label});
+  x.onclick=async()=>{ // two taps: confirm() is blocked in the artifact frame
+    if(x.textContent==='✕'){x.textContent='Apagar?';setTimeout(()=>x.textContent='✕',3000);return}
+    await onDelete();await load();
+  };
+  li.append(b,x);
+  return li;
+}
+async function removeSongs(ids){
+  ids.forEach(i=>picked.songs.delete(i));
+  if(db) await write('songs',s=>ids.forEach(i=>s.delete(i)));
+  else songs=songs.filter(s=>!ids.includes(s.id));
+}
+function render(){
+  $('eq').hidden=tab!=='eq';
+  $('list').hidden=tab==='eq';
+  $('actions').hidden=tab==='eq'||tab==='lists';
+  const out=[];
+  if(tab==='folders') for(const f of new Set(songs.map(s=>s.folder))){
+    const own=songs.filter(s=>s.folder===f);
+    out.push(row(`📁 ${f} (${own.length})`,()=>start(own),picked.folders,f,
+      ()=>{picked.folders.delete(f);return removeSongs(own.map(s=>s.id))}));
+  }
+  if(tab==='songs') songs.forEach((s,i)=>{
+    const li=row(s.name,()=>start(songs,i),picked.songs,s.id,()=>removeSongs([s.id]));
+    li.classList.toggle('on',queue[pos]?.id===s.id);
+    out.push(li);
+  });
+  if(tab==='lists') for(const l of lists){
+    const own=l.ids.map(i=>songs.find(s=>s.id===i)).filter(Boolean);
+    out.push(row(`🎵 ${l.name} (${own.length})`,()=>start(own),null,null,async()=>{
+      if(db) await write('lists',s=>s.delete(l.name)); else lists=lists.filter(a=>a!==l);
+    }));
+  }
+  $('list').replaceChildren(...(out.length?out:[el('li',{textContent:'Vazio. Importe arquivos acima.'})]));
+}
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{
+  tab=b.dataset.tab;
+  document.querySelectorAll('[data-tab]').forEach(a=>a.ariaPressed=a===b);
+  render();
+});
+const selection=()=>songs.filter(s=>picked.folders.has(s.folder)||picked.songs.has(s.id));
+$('playSel').onclick=()=>{const q=selection();q.length?start(q):say('Marque pastas ou músicas.')};
+$('saveList').onclick=async()=>{
+  const name=$('listName').value.trim(), ids=selection().map(s=>s.id);
+  if(!name||!ids.length)return say('Dê nome e marque músicas.');
+  if(lists.some(l=>l.name===name))return say('Esse nome já existe.');
+  if(db) await write('lists',s=>s.put({name,ids})); else lists.push({name,ids});
+  $('listName').value='';await load();say('Playlist salva.');
+};
+
+function start(q,i){
+  if(!q.length)return;
+  queue=[...q];pos=i??0;
+  if($('shuffle').ariaPressed==='true'){
+    const first=i===undefined?null:queue.splice(i,1)[0];
+    for(let k=queue.length-1;k>0;k--){const j=Math.random()*(k+1)|0;[queue[k],queue[j]]=[queue[j],queue[k]]}
+    if(first)queue.unshift(first);
+    pos=0;
+  }
+  playCurrent();
+}
+function playCurrent(){
+  const s=queue[pos];
+  URL.revokeObjectURL(url);
+  url=URL.createObjectURL(s.file);
+  audio.src=url;
+  audio.play().catch(()=>say('Não deu para tocar: '+s.name));
+  $('now').textContent=s.name+' · '+s.folder;
+  if('mediaSession' in navigator)navigator.mediaSession.metadata=new MediaMetadata({title:s.name,album:s.folder});
+  render();
+}
+function step(d){
+  if(!queue.length)return;
+  pos=(pos+d+queue.length)%queue.length;playCurrent();
+}
+const toggle=()=>{if(!audio.src)return start(songs);audio.paused?audio.play():audio.pause()};
+$('play').onclick=toggle;
+$('next').onclick=()=>step(1);
+$('prev').onclick=()=>audio.currentTime>3?audio.currentTime=0:step(-1);
+for(const id of ['shuffle','repeat'])$(id).onclick=e=>e.currentTarget.ariaPressed=e.currentTarget.ariaPressed!=='true';
+audio.onended=()=>{if(pos<queue.length-1||$('repeat').ariaPressed==='true')step(1)};
+audio.onplay=audio.onpause=()=>$('play').textContent=audio.paused?'▶':'⏸';
+audio.onerror=()=>say('Formato não suportado: '+queue[pos]?.name);
+audio.onloadedmetadata=()=>audio.hidden=!audio.videoWidth;
+audio.ontimeupdate=()=>{if(audio.duration)$('seek').value=audio.currentTime/audio.duration*100};
+$('seek').oninput=e=>{if(audio.duration)audio.currentTime=e.target.value/100*audio.duration};
+if('mediaSession' in navigator){
+  const m=navigator.mediaSession;
+  m.setActionHandler('play',toggle);m.setActionHandler('pause',toggle);
+  m.setActionHandler('nexttrack',()=>step(1));m.setActionHandler('previoustrack',()=>step(-1));
+}
+if(navigator.audioSession)navigator.audioSession.type='playback'; // plays with the silent switch on
+
+const HZ=[60,230,910,3600,14000];
+const PRESETS={Normal:[0,0,0,0,0],Grave:[8,5,0,0,0],Agudo:[0,0,0,5,8],Voz:[-3,0,5,3,-2],Rock:[5,3,-2,3,5],Pop:[-1,3,5,2,-1]};
+let gains=[0,0,0,0,0], ctx, filters, on=false;
+const sliders=HZ.map((hz,i)=>{
+  const l=el('label',{}), r=el('input',{type:'range',min:-12,max:12,step:1,value:0});
+  l.append(el('span',{textContent:hz<1000?hz+' Hz':hz/1000+' kHz'}),r);
+  r.oninput=()=>{gains[i]=+r.value;apply()};
+  $('bands').append(l);return r;
+});
+const apply=()=>filters?.forEach((f,i)=>f.gain.value=on?gains[i]:0);
+// audio is only routed through Web Audio once the EQ is used, so background playback works until then
+function graph(){
+  ctx=new (window.AudioContext||window.webkitAudioContext)();
+  filters=HZ.map((hz,i)=>new BiquadFilterNode(ctx,{type:i===0?'lowshelf':i===4?'highshelf':'peaking',frequency:hz}));
+  [ctx.createMediaElementSource(audio),...filters,ctx.destination].reduce((a,b)=>(a.connect(b),b));
+}
+$('eqOn').onclick=()=>{
+  on=!on;
+  if(!ctx)graph();
+  ctx.resume();apply();
+  $('eqOn').ariaPressed=on;$('eqOn').textContent=on?'Equalizador ligado':'Ligar equalizador';
+};
+audio.addEventListener('play',()=>ctx?.resume());
+$('preset').append(...Object.keys(PRESETS).map(n=>el('option',{textContent:n})));
+$('preset').onchange=e=>{gains=[...PRESETS[e.target.value]];sliders.forEach((s,i)=>s.value=gains[i]);apply()};
+
+(async()=>{
+  try{
+    const open=indexedDB.open('musicas',1);
+    open.onupgradeneeded=()=>{open.result.createObjectStore('songs',{keyPath:'id'});open.result.createObjectStore('lists',{keyPath:'name'})};
+    db=await req(open);
+    navigator.storage?.persist?.();
+  }catch(e){say('Sem armazenamento: músicas somem ao fechar.')}
+  await load();
+})();
+</script>
+<script>navigator.serviceWorker?.register('sw.js').catch(()=>{})</script>
+</body>
+</html>
