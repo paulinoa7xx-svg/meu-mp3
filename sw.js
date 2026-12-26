@@ -1,4 +1,4 @@
-const C='musicas',F=['./','manifest.json','icon.png'];
+const C='musicas',F=['./','manifest.json','icon.png','jsmediatags.min.js'];
 self.oninstall=e=>e.waitUntil(caches.open(C).then(c=>c.addAll(F)).then(()=>skipWaiting()));
 self.onactivate=e=>e.waitUntil(clients.claim());
 self.onfetch=e=>{const r=e.request;if(r.method!=='GET'||new URL(r.url).origin!==location.origin)return;
